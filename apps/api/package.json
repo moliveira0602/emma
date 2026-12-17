@@ -1,0 +1,3 @@
+{ "name": "@emma/api", "private": true, "type": "module",
+  "scripts": { "start": "tsx src/server.ts" },
+  "dependencies": { "@emma/core": "workspace:*", "fastify": "^5.12.0", "@fastify/cookie": "^11.1.0", "@fastify/rate-limit": "^11.3.0", "@fastify/multipart": "^10.1.0", "unpdf": "^3.1.0", "zod": "^4.6.0", "tsx": "^4.23.0" } }

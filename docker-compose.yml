@@ -1,0 +1,26 @@
+# Cada serviço escala à parte: docker compose up --scale voice=N (atrás de um proxy com WebSockets)
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}@db:5432/emma
+    HOST: 0.0.0.0
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+services:
+  db:
+    image: postgres:17
+    environment: { POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?}", POSTGRES_DB: emma }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -d emma"], interval: 3s, retries: 20 }
+  migrate:
+    <<: *app
+    restart: "no"
+    command: node_modules/.bin/tsx packages/core/src/migrate.ts
+    depends_on: { db: { condition: service_healthy } }
+  api: { <<: *app, command: node_modules/.bin/tsx apps/api/src/server.ts }
+  voice: { <<: *app, command: node_modules/.bin/tsx apps/voice/src/server.ts, ports: ["127.0.0.1:3472:3472"] }
+  worker: { <<: *app, command: node_modules/.bin/tsx apps/worker/src/worker.ts }
+  web: { <<: *app, command: pnpm --filter @emma/web start, ports: ["127.0.0.1:3470:3470"] }
+volumes: { pgdata: {} }

@@ -1,0 +1,3 @@
+{ "name": "@emma/voice", "private": true, "type": "module",
+  "scripts": { "start": "tsx src/server.ts" },
+  "dependencies": { "@emma/core": "workspace:*", "fastify": "^5.12.0", "@fastify/formbody": "^9.0.0", "ws": "^8.23.0", "tsx": "^4.23.0" } }

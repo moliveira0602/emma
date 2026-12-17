@@ -1,0 +1,28 @@
+{
+  "name": "emma",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "db:start": "bash infra/db-local.sh",
+    "db:migrate": "tsx --env-file=.env packages/core/src/migrate.ts",
+    "dev": "bash infra/dev.sh",
+    "test": "bash infra/test.sh",
+    "typecheck": "tsc -p tsconfig.json && pnpm --filter @emma/web typecheck",
+    "build": "pnpm --filter @emma/web build"
+  },
+  "devDependencies": {
+    "@emma/core": "workspace:*",
+    "@types/luxon": "^3.4.0",
+    "@types/node": "^22.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.11.0",
+    "@types/ws": "^8.5.0",
+    "tsx": "^4.23.0",
+    "typescript": "~5.9.0",
+    "vitest": "^5.1.0",
+    "ws": "^8.23.3"
+  }
+}

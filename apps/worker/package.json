@@ -1,0 +1,3 @@
+{ "name": "@emma/worker", "private": true, "type": "module",
+  "scripts": { "start": "tsx src/worker.ts" },
+  "dependencies": { "@emma/core": "workspace:*", "tsx": "^4.23.0" } }

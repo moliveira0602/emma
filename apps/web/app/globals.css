@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f3ec; --surface: #fdfcf8; --ink: #23251f; --muted: #6c6f66; --line: #e3ded2;
+  --deep: #17392d; --on-deep: #f6f3ec; --active: #cfe3d4; --warn: #8a4b12; --warn-bg: #f6e6cf;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151713; --surface: #1d201a; --ink: #ecebe3; --muted: #9c9f94; --line: #30342b;
+    --deep: #a8cdb4; --on-deep: #12241c; --active: #27402f; --warn: #f0c58c; --warn-bg: #3b2c18; }
+}
+@theme inline {
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-ink: var(--ink); --color-muted: var(--muted); --color-line: var(--line);
+  --color-deep: var(--deep); --color-on-deep: var(--on-deep); --color-active: var(--active); --color-warn: var(--warn); --color-warn-bg: var(--warn-bg);
+  --font-sans: var(--f-sans), system-ui, sans-serif; --font-serif: var(--f-serif), Georgia, serif;
+}
+body { background: var(--bg); color: var(--ink); }
+@layer components {
+  .field { @apply w-full rounded-md border border-line bg-surface px-3 py-2 text-sm outline-none focus:border-deep; }
+  .btn { @apply inline-flex items-center justify-center rounded-md bg-deep px-4 py-2 text-sm font-medium text-on-deep transition hover:opacity-90 disabled:opacity-40; }
+  .btn-quiet { @apply inline-flex items-center justify-center rounded-md border border-line px-3 py-1.5 text-sm transition hover:border-deep disabled:opacity-40; }
+  .panel { @apply rounded-lg border border-line bg-surface p-5; }
+  .h2 { @apply font-serif text-xl mb-3; }
+  .label { @apply block text-xs uppercase tracking-wide text-muted mb-1; }
+  .tag { @apply inline-block rounded-full border border-line px-2 py-0.5 text-xs text-muted; }
+}
+:focus-visible { outline: 2px solid var(--deep); outline-offset: 2px; }
+.wave span { display: inline-block; width: 3px; margin-right: 3px; height: 6px; background: var(--deep); border-radius: 2px; animation: wave 1s ease-in-out infinite; }
+.wave span:nth-child(2n) { animation-delay: .15s } .wave span:nth-child(3n) { animation-delay: .3s }
+@keyframes wave { 50% { height: 22px } }
+@media (prefers-reduced-motion: reduce) { .wave span { animation: none; height: 12px } }
