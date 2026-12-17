@@ -1,6 +1,6 @@
 # Emma — próximos passos
 
-Proposta de 17/12/2026. Nada disto está feito. Aguarda decisão.
+Proposta de 17/12/2026. Exceto o ponto 1, nada disto está feito. Aguarda decisão.
 
 ## Ponto de partida
 
