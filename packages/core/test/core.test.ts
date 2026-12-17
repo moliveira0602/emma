@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   addDocument, addTranscript, analyzeCall, closePool, endCall, executeTool, getPool, migrate, searchKnowledge,
   seedOrganization, startCall, withOrg, type CallContext,
@@ -9,7 +9,7 @@ async function newOrg(name: string, autonomy = 2) {
   const id = randomUUID();
   await withOrg(id, async (db) => {
     await db.query("insert into organizations(id,name,autonomy_level) values($1,$2,$3)", [id, name, autonomy]);
-    await seedOrganization(db, id, name);
+    await seedOrganization(db, id, name, "advocacia");
     await db.query("insert into professionals(organization_id,name,areas,phone_e164) values($1,'Dra. Teste',$2,'+351210000000')",
       [id, ["Direito do Trabalho", "Direito da Família"]]);
   });
@@ -21,6 +21,18 @@ const finish = async (ctx: CallContext) => { await endCall(ctx, "completed"); aw
 
 beforeAll(async () => { await migrate(() => {}); });
 afterAll(closePool);
+
+describe("conta nova", () => {
+  it("é de um prestador de serviços, sem áreas de Direito", async () => {
+    const id = randomUUID();
+    await withOrg(id, async (db) => {
+      await db.query("insert into organizations(id,name) values($1,'Oficina')", [id]);
+      await seedOrganization(db, id, "Oficina");
+      expect((await db.query("select sector from organizations where id=$1", [id])).rows[0].sector).toBe("geral");
+      expect((await db.query("select 1 from services where organization_id=$1", [id])).rowCount).toBe(0);
+    });
+  });
+});
 
 describe("isolamento entre organizações", () => {
   it("uma organização não vê nem escreve dados de outra", async () => {
@@ -136,5 +148,30 @@ describe("conhecimento", () => {
     expect(await ask(a)).toHaveLength(1);
     expect(await ask(b)).toHaveLength(0);
     expect((await getPool().query("select 1")).rowCount).toBe(1);
+  });
+});
+
+describe("por confirmar e repetição do resumo", () => {
+  it("um nome ouvido na chamada fica por confirmar", async () => {
+    const org = await newOrg("Nomes");
+    await executeTool(await call(org), "create_contact", { name: "Marta Quintela" });
+    const c = await withOrg(org, async (db) => (await db.query("select name_confirmed from contacts")).rows);
+    expect(c).toEqual([{ name_confirmed: false }]);
+  });
+  it("com o modelo em baixo volta a tentar e só no fim usa as regras", async () => {
+    const org = await newOrg("Resumo");
+    const ctx = await call(org);
+    await addTranscript(ctx, "caller", "Fui despedido ontem.");
+    await endCall(ctx, "completed");
+    const env = { ...process.env };
+    Object.assign(process.env, { EMMA_OPENROUTER_API_KEY: "x", ANALYSIS_MODEL: "x/y" });
+    vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+    const summaries = () => withOrg(org, async (db) => (await db.query("select method from call_summaries")).rows);
+    try {
+      await expect(analyzeCall(ctx.orgId, ctx.callId, { canRetry: true })).rejects.toThrow("503");
+      expect(await summaries()).toEqual([]);
+      await analyzeCall(ctx.orgId, ctx.callId);
+      expect(await summaries()).toEqual([{ method: "rules" }]);
+    } finally { process.env = env; vi.unstubAllGlobals(); }
   });
 });

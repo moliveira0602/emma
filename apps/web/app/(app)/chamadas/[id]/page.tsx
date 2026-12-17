@@ -16,7 +16,7 @@ export default function CallDetail() {
         <h2 className="h2">Resumo</h2>
         <p>{s.summary || "Sem conteúdo para resumir."}</p>
         <p className="text-muted">Motivo: {s.motive || "—"} · Tema: {s.area || "—"} · Duração: {duration(s.durationSeconds)} · {s.needsCallback ? "Precisa de retorno" : "Sem retorno pendente"}</p>
-        <p className="text-xs text-muted">{summary.method === "llm" ? "Resumo gerado por IA." : "Organizado por regras (sem modelo de análise configurado): o texto são as palavras do interlocutor."}</p>
+        <p className="text-xs text-muted">{summary.method === "llm" ? "Resumo gerado por IA." : "Organizado por regras (o modelo de análise não respondeu ou não está configurado): o texto são as palavras do interlocutor."}</p>
       </section>}
       {emails.length > 0 && <section className="panel text-sm"><h2 className="h2">E-mails</h2>
         {emails.map((e: any) => <p key={e.kind}>{e.kind === "client" ? "Cliente" : "Equipa"} · {e.recipient} · {({ pending: "a enviar", sent: "enviado", failed: "falhou", skipped: "não enviado" } as any)[e.status]}
@@ -33,6 +33,7 @@ export default function CallDetail() {
             {e.data.ok === false && <span className="text-warn"> falhou ({e.data.error})</span>}</li>)}</ol>
           {!events.length && <p className="text-sm text-muted">Sem ações.</p>}
           {m.model && <p className="mt-4 text-xs text-muted">Motor: {m.model}</p>}
+          {m.latencySplitMs?.wait != null && <p className="mt-1 text-xs text-muted">Onde pesa (mediana): espera pelo fim da fala {m.latencySplitMs.wait} ms · ações {m.latencySplitMs.action} ms · modelo {m.latencySplitMs.model} ms</p>}
           {m.turns > 0 && <p className="mt-1 text-xs text-muted">Latência mediana {m.latencyMedianMs} ms (máx. {m.latencyMaxMs} ms) · {m.interruptions} interrupções · {m.audioGaps ?? 0} falhas de som</p>}
         </section>
       </div>

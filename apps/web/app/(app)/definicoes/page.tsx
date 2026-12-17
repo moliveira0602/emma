@@ -58,7 +58,7 @@ export default function Settings() {
           await reload();
         }}>
           <Field label="Nível de autonomia"><select name="level" defaultValue={o.autonomy_level} className="field max-w-md">
-            <option value={1}>1 · Receção: recolhe e encaminha</option><option value={2}>2 · Secretariado: também marca consultas</option><option value={3}>3 · Operação assistida</option></select></Field>
+            <option value={1}>1 · Receção: recolhe e encaminha</option><option value={2}>2 · Secretariado: também faz marcações</option><option value={3}>3 · Operação assistida</option></select></Field>
           <fieldset key={o.autonomy_level + JSON.stringify(o.action_overrides)} className="grid gap-1 text-sm md:grid-cols-2"><legend className="label">Permissões por ação (mudar o nível repõe as predefinições)</legend>
             {data.actions.map((a: any) => <label key={a.name} title={a.description}><input type="checkbox" name={a.name} className="mr-2"
               defaultChecked={o.action_overrides[a.name] ?? a.level <= o.autonomy_level} />{a.name}</label>)}</fieldset>

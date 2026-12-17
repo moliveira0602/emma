@@ -57,6 +57,11 @@ export class Bridge {
   private lastVoiceAt = 0;
   private awaitingReply = false;
   private latencies: number[] = [];
+  // para saber onde pesa cada resposta: espera pelo fim de turno, ações e modelo
+  private split: { wait: number; action: number; model: number }[] = [];
+  private turnClosedAt = 0;
+  private actionMs = 0;
+  private actionSince = 0;
   private interruptions = 0;
   private prematureCuts = 0;
   private recoveries = 0;
@@ -157,7 +162,8 @@ export class Bridge {
     }
     if (change === "end") {
       this.send(this.provider.activity(false));
-      this.turnEndedAt = Date.now();
+      this.turnEndedAt = this.turnClosedAt = Date.now();
+      this.actionMs = 0;
       this.nudged = false;
       this.set("THINKING");
     }
@@ -169,7 +175,7 @@ export class Bridge {
       this.prematureCuts++;
       this.bonus = Math.min(900, this.bonus + 300);
     }
-    this.turnEndedAt = 0;
+    this.turnEndedAt = this.turnClosedAt = 0;
     this.silenceChecks = 0;
     this.hangupAfter = false;
     // com deteção própria, cala-se já; com a do fornecedor, espera-se pelo aviso dele
@@ -209,9 +215,17 @@ export class Bridge {
           this.item = { id: e.itemId, startMs: this.sentMs, ms: 0 };
           this.retries = 0;
           if (this.awaitingReply) {
-            this.latencies.push(Date.now() - this.lastVoiceAt);
+            const total = Date.now() - this.lastVoiceAt;
+            this.latencies.push(total);
             this.awaitingReply = false;
-            this.out.event?.({ type: "latency", ms: this.latencies.at(-1) });
+            let parts;
+            if (this.turnClosedAt >= this.lastVoiceAt) {
+              const wait = this.turnClosedAt - this.lastVoiceAt;
+              const action = Math.min(total - wait, this.actionMs + (this.actionSince ? Date.now() - this.actionSince : 0));
+              this.split.push((parts = { wait, action, model: total - wait - action }));
+              this.turnClosedAt = 0;
+            }
+            this.out.event?.({ type: "latency", ms: total, ...parts });
           }
         }
         this.quickNudge = false;
@@ -234,7 +248,15 @@ export class Bridge {
         this.queue(() => addTranscript(this.ctx, e.speaker, text, e.at));
         break;
       }
-      case "tools": this.queue(() => this.runTools(e.calls)); break;
+      case "tools": {
+        const since = (this.actionSince ||= Date.now());
+        this.queue(() => this.runTools(e.calls).finally(() => {
+          if (this.actionSince !== since) return;
+          this.actionMs += Date.now() - since;
+          this.actionSince = 0;
+        }));
+        break;
+      }
       case "tools_cancelled": for (const id of e.ids) this.cancelled.add(id); break;
       case "usage": if (this.usage.length < 200) this.usage.push(e.usage); break;
       case "error":
@@ -343,6 +365,7 @@ export class Bridge {
     const median = (v: number[]) => [...v].sort((a, b) => a - b)[Math.floor(v.length / 2)] ?? null;
     await endCall(this.ctx, status, {
       engine: this.engineId, model: engine(this.engineId).model,
+      latencySplitMs: { wait: median(this.split.map((x) => x.wait)), action: median(this.split.map((x) => x.action)), model: median(this.split.map((x) => x.model)) },
       latencyMedianMs: median(this.latencies), latencyMaxMs: this.latencies.length ? Math.max(...this.latencies) : null, turns: this.latencies.length,
       interruptions: this.interruptions, prematureCuts: this.prematureCuts, silenceChecks: this.silenceChecks,
       recoveries: this.recoveries, toolCalls: this.toolCalls, toolFailures: this.toolFailures, audioGaps: this.underruns, providerUsage: this.usage,

@@ -91,7 +91,7 @@ Percebe o motivo; assim que o souberes usa create_lead (o cartão é organizado 
 
 ## Contexto
 Agora: ${DateTime.now().setZone(org.timezone).setLocale("pt-PT").toFormat("cccc, d 'de' LLLL yyyy, HH:mm")} (${org.timezone}). ${open ? "Dentro" : "Fora"} do horário de atendimento.
-Áreas: ${services.join(", ")}.
+Serviços: ${services.join(", ") || "ainda não configurados"}.
 Profissionais: ${pros.map((p) => `${p.name}${p.role_title ? ` (${p.role_title})` : ""}: ${p.areas.join(", ")}`).join("; ") || "não configurados"}.`;
     const vocabulary = [org.name, "site", "website", ...services, ...pros.map((p) => p.name),
       ...(await db.query("select keywords from services where active")).rows.flatMap((r) => r.keywords as string[])];

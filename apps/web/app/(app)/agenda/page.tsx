@@ -13,7 +13,7 @@ export default function Agenda() {
   return (
     <Page title="Agenda" intro="Agenda interna. A sincronização com Google, Outlook e CalDAV ainda não está disponível.">
       <Load data={data} error={error} />
-      {data && !data.length && <Empty>Sem consultas marcadas.</Empty>}
+      {data && !data.length && <Empty>Sem marcações.</Empty>}
       {[...days].map(([day, list]) => <section key={day} className="panel"><h2 className="h2 capitalize">{day}</h2>
         {list.map((a) => <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-2 text-sm">
           <span>{when(a.starts_at)} · {a.contact} · {a.professional} · {a.mode} {a.environment === "test" && <span className="tag">Simulação</span>} {a.status !== "confirmed" && <span className="tag">{a.status === "done" ? "Realizada" : "Cancelada"}</span>}</span>

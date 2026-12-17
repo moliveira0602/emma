@@ -4,8 +4,8 @@
 regista o que foi pedido e organiza cada contacto num pipeline por tema, para a equipa
 pegar no assunto já com os detalhes.
 
-Um projeto [Studio 4:41](https://441.studio). A primeira vertical é a advocacia; a plataforma é
-multi-organização e adapta-se a outros setores.
+Um projeto [Studio 4:41](https://441.studio). Serve qualquer prestador de serviços; a plataforma é
+multi-organização e tem um modo próprio para a advocacia.
 
 > Em desenvolvimento. Ainda não atende chamadas telefónicas reais.
 

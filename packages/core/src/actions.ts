@@ -39,10 +39,10 @@ const leadFields = {
   description: s(1500).optional().describe("Descrição breve, só com o que o interlocutor disse"),
   for_person: s(120).optional().describe("Nome da pessoa a quem se destina o serviço, se não for quem liga"),
   intent: z.enum(INTENTS).optional(),
-  priority: z.enum(["baixa", "normal", "alta", "urgente"]).optional().describe("Prioridade operacional, nunca um juízo jurídico"),
+  priority: z.enum(["baixa", "normal", "alta", "urgente"]).optional().describe("Prioridade operacional, nunca um juízo sobre o caso"),
   stated_facts: list.optional().describe("Factos declarados pelo interlocutor"),
   missing_info: list.optional(),
-  conflict_check_names: list.optional().describe("Nomes de outras partes, para o advogado verificar conflitos de interesses"),
+  conflict_check_names: list.optional().describe("Nomes de outras partes, para a equipa verificar conflitos de interesses"),
 };
 
 type ContactInput = { name?: string; phone?: string; email?: string };
@@ -73,7 +73,7 @@ async function known(db: Db, ctx: CallContext) {
   return clean(c) ?? {};
 }
 async function ensureContact(db: Db, ctx: CallContext, c: ContactInput) {
-  ctx.contactId = await upsertContact(db, ctx.orgId, { contactId: ctx.contactId, name: c.name, email: c.email, phone: c.phone ?? ctx.fromPhone, phoneGiven: !!c.phone });
+  ctx.contactId = await upsertContact(db, ctx.orgId, { contactId: ctx.contactId, name: c.name, email: c.email, phone: c.phone ?? ctx.fromPhone, phoneGiven: !!c.phone, heard: true });
   await db.query("update calls set contact_id=$2 where id=$1", [ctx.callId, ctx.contactId]);
   return ctx.contactId;
 }
@@ -250,7 +250,7 @@ export const TOOLS: Record<string, Tool<any>> = {
         return { ok: true, cancelled: true };
       }
       await task(db, ctx, "escalation", `Pedido de cancelamento (verificar identidade): ${a.note}`);
-      return { ok: true, cancelled: false, instruction: "Diga que o pedido ficou registado e que a equipa vai confirmar. A consulta ainda NÃO foi cancelada." };
+      return { ok: true, cancelled: false, instruction: "Diga que o pedido ficou registado e que a equipa vai confirmar. A marcação ainda NÃO foi cancelada." };
     },
   }),
   reschedule_appointment: tool({
@@ -264,7 +264,7 @@ export const TOOLS: Record<string, Tool<any>> = {
         return { ok: true, rescheduled: true, when: slot.spoken };
       }
       await task(db, ctx, "escalation", `Pedido de reagendamento (verificar identidade): ${a.note}`);
-      return { ok: true, rescheduled: false, instruction: "O pedido ficou registado; a consulta ainda NÃO foi alterada." };
+      return { ok: true, rescheduled: false, instruction: "O pedido ficou registado; a marcação ainda NÃO foi alterada." };
     },
   }),
   transfer_call: tool({

@@ -7,12 +7,17 @@ export const turnSettings = () => ({
   base: env("TURN_SILENCE_MS", 850),
   hesitant: env("TURN_SILENCE_HESITANT_MS", 1800),
   dictation: env("TURN_SILENCE_DICTATION_MS", 2200),
+  name: env("TURN_SILENCE_NAME_MS", 1300),
   minSpeech: env("VAD_MIN_SPEECH_MS", 100),
   bargeInSpeech: env("VAD_BARGE_IN_MS", 240),
   threshold: env("VAD_THRESHOLD", 450),
 });
 
 const DICTATION_ASK = /\b(n[uú]mero|telefone|telem[oó]vel|contacto|nome|chama|apelido|e-?mail|correio|soletr\w*|number|phone|name|spell|n[uú]mero|tel[eé]fono|nombre|correo|num[eé]ro|nom|courriel)\b/i;
+// números e e-mails ditam-se aos bocados; um nome sai quase de seguida
+const LONG_DICTATION_ASK = /\b(n[uú]mero|telefone|telem[oó]vel|contacto|e-?mail|correio|soletr\w*|number|phone|spell|tel[eé]fono|correo|num[eé]ro|courriel)\b/i;
+/** Só o que a assistente está a pedir: perguntas e pedidos («diga-me…»), não o que ela apenas menciona. */
+export const asked = (text: string) => (text.match(/[^.!?]+[.!?]*/g) ?? []).filter((s) => /\?|\b(diga|dite|indique|deixe-me o|pode|tell|dígame)/i.test(s)).join(" ");
 // última palavra que indica que a frase ainda não acabou
 const OPEN_ENDING = /((?<!\p{L})(e|é|mas|ou|porque|que|se|de|da|do|para|com|então|entao|tipo|olhe|bem|queria|precisava|gostava|hum+|ahn?|ah|and|but|because|so|the|my|is|um+|uh+|y|pero|porque|es|mon|et|mais)|[,:\-…]|\.\.\.)\s*$/iu;
 // um cumprimento sozinho costuma ser só o começo
@@ -26,7 +31,10 @@ export function patience(ctx: { assistant: string; caller: string; voicedMs?: nu
   const digits = said.replace(/\D/g, "").length;
   const complete = digits >= 9 || /@\S+\.\w{2,}/.test(said);
   if (THINKING_PHRASE.test(said)) return Math.max(s.dictation, 3000);
-  if (!complete && ((digits > 0 && digits < 9) || (DICTATION_ASK.test(ctx.assistant) && said.split(/\s+/).length < 9))) return s.dictation + bonus;
+  const question = asked(ctx.assistant);
+  if (!complete && digits > 0 && digits < 9) return s.dictation + bonus;
+  if (!complete && DICTATION_ASK.test(question) && said.split(/\s+/).length < 9)
+    return (LONG_DICTATION_ASK.test(question) ? s.dictation : s.name) + bonus;
   if (!complete && (ONLY_GREETING.test(said) || OPEN_ENDING.test(said) || DICTATION_ASK.test(said))) return s.hesitant + bonus;
   // ainda sem texto e com muito pouca fala: provavelmente é só o começo («então…», «olá…»)
   if (!said && (ctx.voicedMs ?? Infinity) < 1500 && !SHORT_ANSWER.test(ctx.assistant.trim())) return Math.max(s.base, s.hesitant - 300) + bonus;

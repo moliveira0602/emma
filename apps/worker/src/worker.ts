@@ -8,11 +8,11 @@ export async function runOnce() {
       "select * from jobs where done_at is null and attempts < 5 and run_after <= now() order by id limit 1 for update skip locked")).rows[0];
     if (!job) { await db.query("commit"); return false; }
     try {
-      if (job.kind === "analyze_call") await analyzeCall(job.organization_id, job.payload.callId);
+      if (job.kind === "analyze_call") await analyzeCall(job.organization_id, job.payload.callId, { canRetry: job.attempts < 4 });
       else if (job.kind === "send_email") await sendQueuedEmail(job.organization_id, job.payload.emailId);
       await db.query("update jobs set done_at=now() where id=$1", [job.id]);
     } catch (e) {
-      await db.query("update jobs set attempts=attempts+1, last_error=$2, run_after=now() + make_interval(secs => 10 * (attempts+1)) where id=$1",
+      await db.query("update jobs set attempts=attempts+1, last_error=$2, run_after=now() + make_interval(secs => 15 * power(2, attempts)::int) where id=$1",
         [job.id, (e as Error).message.slice(0, 500)]);
       console.error(`tarefa ${job.id} falhou:`, (e as Error).message);
     }

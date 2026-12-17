@@ -3,7 +3,7 @@ import { GENERAL_THEME } from "./template.ts";
 
 const RANK: Record<string, number> = { new: 0, qualified: 1, callback: 2, scheduled: 3, done: 4, converted: 5, closed: 6 };
 
-export async function upsertContact(db: Db, orgId: string, c: { phone?: string | null; name?: string | null; email?: string | null; contactId?: string | null; phoneGiven?: boolean }) {
+export async function upsertContact(db: Db, orgId: string, c: { phone?: string | null; name?: string | null; email?: string | null; contactId?: string | null; phoneGiven?: boolean; heard?: boolean }) {
   let id = c.contactId ?? null;
   // o número só associa registos quando o nome não contradiz: várias pessoas podem partilhar um telefone
   if (!id && c.phone) {
@@ -13,12 +13,15 @@ export async function upsertContact(db: Db, orgId: string, c: { phone?: string |
     id = found.rows[0]?.id ?? null;
   }
   if (id) {
+    // um nome diferente do que já estava, ouvido numa chamada, volta a ficar por confirmar
+    await db.query(`update contacts set name_confirmed = name_confirmed and not ($3 and $2::text is not null and f_unaccent(lower($2)) is distinct from f_unaccent(lower(coalesce(name,'')))) where id=$1`,
+      [id, c.name ?? null, !!c.heard]);
     await db.query("update contacts set name=coalesce($2,name), email=coalesce($3,email), phone_e164=case when $5 then $4 else coalesce(phone_e164,$4) end, updated_at=now() where id=$1",
       [id, c.name ?? null, c.email ?? null, c.phone ?? null, !!c.phoneGiven]);
     return id;
   }
-  const r = await db.query("insert into contacts(organization_id,name,phone_e164,email) values($1,$2,$3,$4) returning id",
-    [orgId, c.name ?? null, c.phone ?? null, c.email ?? null]);
+  const r = await db.query("insert into contacts(organization_id,name,phone_e164,email,name_confirmed) values($1,$2,$3,$4,$5) returning id",
+    [orgId, c.name ?? null, c.phone ?? null, c.email ?? null, !(c.heard && c.name)]);
   return r.rows[0].id as string;
 }
 

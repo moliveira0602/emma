@@ -117,7 +117,7 @@ export async function buildApi() {
     const q = z.object({ environment: z.enum(["live", "test"]).default("live") }).parse(req.query);
     const stages = (await db.query("select key, label from pipeline_stages order by position")).rows;
     const cards = (await db.query(
-      `select l.id, l.title, l.theme, l.stage, l.priority, l.description, l.updated_at, l.locked_by_human, c.name, c.phone_e164, p.name professional,
+      `select l.id, l.title, l.theme, l.stage, l.priority, l.description, l.updated_at, l.locked_by_human, c.name, c.name_confirmed, c.phone_e164, p.name professional,
          (select count(*)::int from calls where lead_id=l.id) calls,
          (select count(*)::int from tasks where lead_id=l.id and done_at is null) open_tasks,
          (select min(starts_at) from appointments where lead_id=l.id and status='confirmed' and starts_at>now()) next_appointment
@@ -128,7 +128,7 @@ export async function buildApi() {
   app.get<{ Params: { id: string } }>("/api/leads/:id", async (req) => org(req, async (db) => {
     const leadId = id.parse(req.params.id);
     const lead = (await db.query(
-      `select l.*, c.name contact_name, c.phone_e164, c.email, p.name professional from leads l join contacts c on c.id=l.contact_id
+      `select l.*, c.name contact_name, c.name_confirmed, c.phone_e164, c.email, p.name professional from leads l join contacts c on c.id=l.contact_id
        left join professionals p on p.id=l.professional_id where l.id=$1`, [leadId])).rows[0];
     if (!lead) throw fail(404, "Cartão não encontrado");
     const calls = (await db.query("select c.id, c.started_at, c.status, c.outcome, c.environment, s.data summary, s.method from calls c left join call_summaries s on s.call_id=c.id where c.lead_id=$1 order by c.started_at desc", [leadId])).rows;
@@ -193,15 +193,21 @@ export async function buildApi() {
     return { call, transcript, events, summary, emails };
   }));
   app.get("/api/contacts", async (req) => rows(req,
-    `select c.id, c.name, c.phone_e164, c.email, c.is_client, c.created_at,
+    `select c.id, c.name, c.name_confirmed, c.phone_e164, c.email, c.is_client, c.created_at,
        (select count(*)::int from calls where contact_id=c.id) calls,
        (select string_agg(distinct theme, ', ') from leads where contact_id=c.id) themes
      from contacts c order by c.updated_at desc limit 500`));
   app.patch<{ Params: { id: string } }>("/api/contacts/:id", async (req) => org(req, async (db) => {
     const contactId = id.parse(req.params.id);
-    const b = z.object({ name: str(120).min(1).optional(), email: z.email().optional(), isClient: z.boolean().optional() }).parse(req.body);
-    await db.query("update contacts set name=coalesce($2,name), email=coalesce($3,email), is_client=coalesce($4,is_client), updated_at=now() where id=$1",
-      [contactId, b.name ?? null, b.email ?? null, b.isClient ?? null]);
+    const b = z.object({ name: str(120).min(1).optional(), email: z.email().optional(), isClient: z.boolean().optional(), nameConfirmed: z.literal(true).optional() }).parse(req.body);
+    // um nome escrito ou validado por uma pessoa deixa de estar por confirmar
+    await db.query("update contacts set name=coalesce($2,name), email=coalesce($3,email), is_client=coalesce($4,is_client), name_confirmed=name_confirmed or $5, updated_at=now() where id=$1",
+      [contactId, b.name ?? null, b.email ?? null, b.isClient ?? null, !!b.name || !!b.nameConfirmed]);
+    if (b.name || b.nameConfirmed) {
+      await db.query("update leads set title=$2 || ' · ' || theme, updated_at=now() where contact_id=$1 and $2::text is not null",
+        [contactId, (await db.query("select name from contacts where id=$1", [contactId])).rows[0]?.name ?? null]);
+      await notify(db, req.auth.orgId, "pipeline", contactId);
+    }
     return { ok: true };
   }));
   // RGPD: exportação e eliminação

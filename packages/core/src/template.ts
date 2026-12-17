@@ -2,7 +2,7 @@ import type { Db } from "./db.ts";
 
 export const STAGES = [
   ["new", "Novo contacto"], ["qualified", "Qualificado"], ["callback", "Aguarda retorno"],
-  ["scheduled", "Consulta agendada"], ["done", "Consulta realizada"], ["converted", "Convertido"], ["closed", "Encerrado"],
+  ["scheduled", "Reunião agendada"], ["done", "Reunião realizada"], ["converted", "Convertido"], ["closed", "Encerrado"],
 ] as const;
 
 export const GENERAL_THEME = "Geral";
@@ -22,10 +22,13 @@ export const ADVOCACIA: { name: string; keywords: string[] }[] = [
   { name: "Sucessões", keywords: ["heranca", "partilhas", "testamento", "herdeiros", "falecimento", "obito"] },
 ];
 
-export async function seedOrganization(db: Db, orgId: string, orgName: string) {
+/** «geral» serve qualquer prestador de serviços e começa sem temas: cada negócio cria os seus serviços. */
+export async function seedOrganization(db: Db, orgId: string, orgName: string, sector: "geral" | "advocacia" = "geral") {
+  const legal = sector === "advocacia";
+  await db.query("update organizations set sector=$2 where id=$1", [orgId, sector]);
   for (const [i, [key, label]] of STAGES.entries())
-    await db.query("insert into pipeline_stages values($1,$2,$3,$4)", [orgId, key, label, i]);
-  for (const s of ADVOCACIA)
+    await db.query("insert into pipeline_stages values($1,$2,$3,$4)", [orgId, key, legal ? label.replace("Reunião", "Consulta") : label, i]);
+  for (const s of legal ? ADVOCACIA : [])
     await db.query("insert into services(organization_id,name,keywords) values($1,$2,$3)", [orgId, s.name, s.keywords]);
   await db.query("insert into assistants(organization_id,greeting,farewell) values($1,$2,$3)", [
     orgId,

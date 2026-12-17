@@ -37,7 +37,7 @@ async function org() {
   const id = randomUUID();
   await withOrg(id, async (db) => {
     await db.query("insert into organizations(id,name) values($1,'Voz')", [id]);
-    await seedOrganization(db, id, "Voz");
+    await seedOrganization(db, id, "Voz", "advocacia");
   });
   return id;
 }

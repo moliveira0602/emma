@@ -9,7 +9,7 @@ async function call(from: string | null = null): Promise<CallContext> {
   const orgId = randomUUID();
   await withOrg(orgId, async (db) => {
     await db.query("insert into organizations(id,name) values($1,'Ferramentas')", [orgId]);
-    await seedOrganization(db, orgId, "Ferramentas");
+    await seedOrganization(db, orgId, "Ferramentas", "advocacia");
   });
   return startCall(orgId, { from, environment: "test", transport: "browser" });
 }

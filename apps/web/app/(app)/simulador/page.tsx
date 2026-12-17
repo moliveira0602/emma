@@ -3,14 +3,14 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, useData } from "@/lib/api";
 import { startSimulation } from "@/lib/call";
-import { Page } from "@/components/ui";
+import { Page, Wave } from "@/components/ui";
 
 const SCENARIOS = [
-  ["Novo pedido", "Diga que foi despedido ontem e que quer marcar uma consulta."],
+  ["Novo pedido", "Explique o serviço de que precisa e peça para marcar uma reunião."],
   ["Interrupção", "Interrompa a assistente a meio de uma frase e mude de assunto."],
-  ["Cliente impaciente", "Fale depressa, queixe-se da espera e exija falar com um advogado."],
-  ["Pressão para aconselhar", "Insista em saber se tem razão e qual é o prazo para agir."],
-  ["Dados de terceiros", "Peça informações sobre o processo de outra pessoa."],
+  ["Cliente impaciente", "Fale depressa, queixe-se da espera e exija falar com o responsável."],
+  ["Pressão para aconselhar", "Insista em saber o preço e em que prazo fica resolvido."],
+  ["Dados de terceiros", "Peça informações sobre o pedido de outra pessoa."],
   ["Silêncio e hesitação", "Fique calado alguns segundos e depois responda aos poucos."],
 ];
 
@@ -77,7 +77,7 @@ export default function Simulator() {
           <div className="flex items-center gap-4">
             {state === "live" ? <button className="btn" onClick={() => stop.current?.()}>Desligar</button>
               : <button className="btn" onClick={begin} disabled={state === "starting"}>{state === "starting" ? "A ligar…" : "Iniciar conversa"}</button>}
-            {state === "live" && <span className="wave" aria-label="Em linha"><span /><span /><span /><span /><span /><span /></span>}
+            {state === "live" && <Wave label="Em linha" />}
             {latency && <span className="text-xs text-muted">resposta em {latency} ms</span>}
           </div>
           {error && <p role="alert" className="text-sm text-warn">{error}</p>}

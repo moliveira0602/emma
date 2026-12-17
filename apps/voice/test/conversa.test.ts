@@ -43,7 +43,7 @@ async function open() {
   const orgId = randomUUID();
   await withOrg(orgId, async (db) => {
     await db.query("insert into organizations(id,name) values($1,'Conversa')", [orgId]);
-    await seedOrganization(db, orgId, "Conversa");
+    await seedOrganization(db, orgId, "Conversa", "advocacia");
   });
   received = []; connections = 0;
   const ws = new WebSocket(`ws://${base}/browser?ticket=${signTicket({ kind: "simulator", orgId, from: "+351910000055", engine: "gemini" }, 60)}`);

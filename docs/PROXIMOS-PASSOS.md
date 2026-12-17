@@ -1,10 +1,10 @@
 # Emma — próximos passos
 
-Proposta de 17/12/2026. Exceto o ponto 1, nada disto está feito. Aguarda decisão.
+Proposta de 17/12/2026. Feitos: 1, 5, 6, 7 e 8. Os pontos 2, 3 e 4 ficam para depois de haver domínio.
 
 ## Ponto de partida
 
-- 39 testes automáticos a passar e sem erros de tipos.
+- 44 testes automáticos a passar e sem erros de tipos.
 - Testes com a Gemini real feitos só com voz sintética, poucas repetições por cenário.
 - Última chamada real (01:23, anterior às afinações do e-mail): latência mediana 2,3 s, máxima 8,9 s. Com voz sintética tinham sido 1,25 s de mediana.
 - Sem SMTP, sem número de telefone, assistente nunca publicada.
@@ -18,10 +18,10 @@ Proposta de 17/12/2026. Exceto o ponto 1, nada disto está feito. Aguarda decis�
 
 ## Qualidade da conversa
 
-5. **Bateria de cerca de 15 conversas de teste** contra a Gemini real, a contar cortes, frases proibidas, dados errados e latência (base: `apps/voice/test/smoke.ts`).
-6. **Reduzir a latência:** registar em cada resposta quanto foi espera, ação ou modelo, e afinar onde pesa mais.
-7. **Marcar no cartão o que está «por confirmar»** (nome ou apelido mal ouvido).
-8. **Repetir o resumo pós-chamada quando o serviço falha** (hoje um 503 deixa o resumo por regras simples).
+5. ~~Bateria de 15 conversas~~ — feita: ver [TESTES-CONVERSA.md](TESTES-CONVERSA.md).
+6. ~~Medir a latência por partes~~ — feito. **A latência quase não desceu** (2,3 s): falta decidir, com voz humana, se a espera no ditado passa de 2,2 s para 1,7 s.
+7. ~~Nome «por confirmar» no cartão e nos contactos~~ — feito.
+8. ~~Repetir o resumo quando o serviço falha~~ — feito: 5 tentativas em cerca de 4 minutos, depois regras simples.
 
 ## Para atender o telefone
 
@@ -33,7 +33,7 @@ Limpar também os registos de teste do pipeline («Contacto sem nome», «Rádio
 
 ## Recomendação
 
-Começar pelos pontos **2, 3 e 5**.
+Depois do domínio, começar pelos pontos **2 e 3**.
 
 ## Limitações conhecidas
 

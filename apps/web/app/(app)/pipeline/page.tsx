@@ -35,7 +35,7 @@ export default function Pipeline() {
         {data.stages.map((s: any) => {
           const list = cards.filter((c: any) => c.stage === s.key);
           return (
-            <section key={s.key} aria-label={s.label} className={`w-64 shrink-0 rounded-lg p-2 ${over === s.key ? "bg-active" : "bg-line/40"}`}
+            <section key={s.key} aria-label={s.label} className={`w-64 shrink-0 rounded-lg p-2 transition-colors duration-200 ${over === s.key ? "bg-active" : "bg-line/40"}`}
               onDragOver={(e) => { e.preventDefault(); setOver(s.key); }} onDrop={(e) => move(e.dataTransfer.getData("text/plain"), s.key)}>
               <h2 className="flex justify-between px-1 pb-2 text-sm font-medium">{s.label}<span className="text-muted">{list.length}</span></h2>
               <div className="min-h-24 space-y-2">
@@ -47,6 +47,7 @@ export default function Pipeline() {
                     <span className="block text-sm font-medium">{c.name || c.phone_e164 || "Contacto sem nome"}</span>
                     {c.description && <span className="mt-1 line-clamp-2 block text-xs text-muted">{c.description}</span>}
                     <span className="mt-2 flex flex-wrap gap-1">
+                      {c.name && !c.name_confirmed && <span className="tag border-transparent bg-warn-bg !text-warn">nome por confirmar</span>}
                       {c.priority !== "normal" && <span className={`tag ${c.priority !== "baixa" ? "border-transparent bg-warn-bg !text-warn" : ""}`}>{c.priority}</span>}
                       {c.next_appointment && <span className="tag">{when(c.next_appointment)}</span>}
                       {c.open_tasks > 0 && <span className="tag">{c.open_tasks} tarefa(s)</span>}

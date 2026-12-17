@@ -1,0 +1,34 @@
+{
+  "color": {
+    "primary": "#173D32",
+    "sage": "#B4C7B5",
+    "surface": "#F5F2EA",
+    "text": "#202522",
+    "white": "#FFFFFF"
+  },
+  "font": {
+    "family": "Manrope",
+    "weights": [
+      400,
+      700
+    ]
+  },
+  "radius": {
+    "sm": 8,
+    "md": 16
+  },
+  "waveform": {
+    "normalized_reference": [
+      18,
+      44,
+      70,
+      42,
+      18,
+      50,
+      94,
+      68,
+      24
+    ],
+    "origin": "conceptual Al\u00f4, not measured audio"
+  }
+}

@@ -1,0 +1,11 @@
+/* Emma v2.0 */
+:root {
+ --emma-primary: #173D32;
+ --emma-sage: #B4C7B5;
+ --emma-surface: #F5F2EA;
+ --emma-text: #202522;
+ --emma-white: #FFFFFF;
+ --emma-font: "Manrope", sans-serif;
+ --emma-radius-sm: 8px;
+ --emma-radius-md: 16px;
+}

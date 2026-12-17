@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { api, useData, when } from "@/lib/api";
-import { Empty, EnvSwitch, Load, Page } from "@/components/ui";
+import { Empty, EnvSwitch, Load, Page, Wave } from "@/components/ui";
 
 export default function Overview() {
   const [env, setEnv] = useState<"live" | "test">("live");
@@ -15,12 +15,12 @@ export default function Overview() {
       {data && <>
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line lg:grid-cols-4">
           {[["Chamadas", s.calls], ["Atendidas", s.answered], ["Falhadas", s.failed], ["Transferidas", s.transferred],
-            ["Duração média", `${Math.floor(s.avg_seconds / 60)} min ${s.avg_seconds % 60} s`], ["Cartões novos", s.leads], ["Consultas marcadas", s.appointments], ["Em curso", data.active.length]]
-            .map(([k, v]) => <div key={k} className="bg-surface p-4"><dt className="label">{k}</dt><dd className="font-serif text-2xl">{v}</dd></div>)}
+            ["Duração média", `${Math.floor(s.avg_seconds / 60)} min ${s.avg_seconds % 60} s`], ["Cartões novos", s.leads], ["Marcações", s.appointments], ["Em curso", data.active.length]]
+            .map(([k, v]) => <div key={k} className="bg-surface p-4"><dt className="label">{k}</dt><dd className="font-bold text-2xl">{v}</dd></div>)}
         </dl>
         {data.active.length > 0 && <section className="panel"><h2 className="h2">Chamadas em direto</h2>
           {data.active.map((c: any) => <Link key={c.id} href={`/chamadas/${c.id}`} className="flex items-center gap-4 py-2 text-sm">
-            <span className="wave" aria-hidden><span /><span /><span /><span /><span /></span>
+            <Wave />
             {c.from_e164 || "Número não identificado"} <span className="tag">{c.environment === "test" ? "Simulação" : "Telefone"}</span>
             <span className="text-muted">desde {when(c.started_at)}</span></Link>)}
         </section>}

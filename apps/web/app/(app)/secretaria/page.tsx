@@ -55,7 +55,7 @@ function Business() {
         <div className="grid gap-3 md:grid-cols-2">
           <Field label="Nome, como é dito ao telefone"><input name="name" defaultValue={data.organization.name} required className="field" /></Field>
           <Field label="Setor"><select name="sector" defaultValue={data.organization.sector} className="field">
-            <option value="advocacia">Advocacia</option><option value="geral">Outro prestador de serviços</option></select></Field>
+            <option value="geral">Prestador de serviços</option><option value="advocacia">Advocacia (sem aconselhamento jurídico)</option></select></Field>
         </div>
       </Form>
       <div><h3 className="label">Serviços (são também os temas do pipeline)</h3>

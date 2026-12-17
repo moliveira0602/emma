@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { patience, TurnDetector } from "../src/turns.ts";
 
-const s = { base: 800, hesitant: 1800, dictation: 2200, minSpeech: 100, bargeInSpeech: 240, threshold: 450 };
+const s = { base: 800, hesitant: 1800, dictation: 2200, name: 1300, minSpeech: 100, bargeInSpeech: 240, threshold: 450 };
 const chunk = 40;
 /** alimenta o detetor com [volume, duração] e devolve os instantes em que mudou */
 function run(d: TurnDetector, parts: [number, number][], allowed = 800, playing = false) {
@@ -23,7 +23,7 @@ describe("paciência conforme o contexto", () => {
   });
   it("ditado de números e nomes: espera ainda mais", () => {
     expect(p("925 552 5")).toBe(2200);
-    expect(p("José", "Como se chama?")).toBe(2200);
+    expect(p("José", "Como se chama?")).toBe(1300);
     expect(p("o meu número é", "Claro.")).toBeGreaterThanOrEqual(1800);
   });
   it("número completo já não precisa de espera longa", () => expect(p("É o 912 345 678", "Qual é o seu número?")).toBe(800));
@@ -47,5 +47,17 @@ describe("deteção de turnos", () => {
     expect(run(new TurnDetector(s), [[3000, 40], [50, 400]])).toEqual([]);
     expect(run(new TurnDetector(s), [[600, 800]], 800, true)).toEqual([]);
     expect(run(new TurnDetector(s), [[3000, 800]], 800, true)[0]).toBe("start@240");
+  });
+});
+
+describe("espera conforme o que foi perguntado", () => {
+  const wait = (assistant: string) => patience({ assistant, caller: "", voicedMs: 3000 });
+  it("mencionar o número sem o pedir não alonga a espera", () => {
+    expect(wait("Entraremos em contacto pelo número que indicou. Mais alguma coisa?")).toBe(wait("Mais alguma coisa?"));
+  });
+  it("telefone e e-mail esperam mais do que o nome", () => {
+    expect(wait("E qual é o seu número de contacto?")).toBeGreaterThan(wait("Como se chama?"));
+    expect(wait("Como se chama?")).toBeGreaterThan(wait("Mais alguma coisa?"));
+    expect(wait("Diga-me o seu nome e o contacto telefónico, por favor.")).toBe(wait("E o seu telefone?"));
   });
 });
