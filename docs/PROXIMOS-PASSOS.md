@@ -7,11 +7,11 @@ Proposta de 17/12/2026. Nada disto está feito. Aguarda decisão.
 - 39 testes automáticos a passar e sem erros de tipos.
 - Testes com a Gemini real feitos só com voz sintética, poucas repetições por cenário.
 - Última chamada real (01:23, anterior às afinações do e-mail): latência mediana 2,3 s, máxima 8,9 s. Com voz sintética tinham sido 1,25 s de mediana.
-- Sem commits no Git, sem SMTP, sem número de telefone, assistente nunca publicada.
+- Sem SMTP, sem número de telefone, assistente nunca publicada.
 
 ## Antes de um cliente real
 
-1. **Guardar o projeto:** primeiro commit local, sem enviar para lado nenhum. Sem linhas de coautoria; confirmar que `.env` e `.data` ficam de fora.
+1. ~~Guardar o projeto~~ — feito a 18/12/2026: enviado para o repositório privado no GitHub.
 2. **Confirmar o telefone como o e-mail:** o sistema obriga a repetir o número antes de o guardar. Numa chamada telefónica, basta perguntar «posso ligar para este número?».
 3. **Não prometer o que não aconteceu:** num teste disse «a equipa já foi notificada» sem nenhum e-mail enviado. O fecho deve basear-se no que o sistema fez.
 4. **Ligar o envio de e-mails** *(depende do utilizador: preencher `EMMA_SMTP_HOST`, `EMMA_SMTP_USER`, `EMMA_SMTP_PASS`, `EMMA_MAIL_FROM` no `.env`)*.
@@ -33,7 +33,7 @@ Limpar também os registos de teste do pipeline («Contacto sem nome», «Rádio
 
 ## Recomendação
 
-Começar pelos pontos **1, 2, 3 e 5**.
+Começar pelos pontos **2, 3 e 5**.
 
 ## Limitações conhecidas
 
