@@ -5,7 +5,7 @@ import { INTENTS, themeByKeywords } from "./classify.ts";
 import { autoStage, upsertCard, upsertContact } from "./pipeline.ts";
 import { availableSlots, type Slot } from "./scheduling.ts";
 import { searchKnowledge } from "./knowledge.ts";
-import { checkEmail, checkName, checkPhone, clean, spellEmail, type FieldProblem } from "./validate.ts";
+import { AFFIRMATIVE, checkEmail, checkName, checkPhone, clean, sayEmail, spellEmail, type FieldProblem } from "./validate.ts";
 
 export interface CallContext {
   orgId: string; callId: string; environment: "live" | "test"; timezone: string; autonomy: number;
@@ -19,6 +19,10 @@ export interface CallContext {
   failures?: Record<string, number>;
   /** e-mail já ouvido, à espera de ser soletrado e confirmado por quem liga */
   pendingEmail?: string;
+  pendingEmailAt?: number;
+  /** última frase de quem liga e quando chegou (a transcrição pode chegar depois do pedido da ferramenta) */
+  lastCaller?: { text: string; at: number };
+  emailRetries?: number;
 }
 export type Effect = { type: "transfer"; to: string; whisper: string } | { type: "hangup" };
 export type ToolResult = { ok: boolean; effect?: Effect; [k: string]: unknown };
@@ -132,7 +136,19 @@ export const TOOLS: Record<string, Tool<any>> = {
       const { data, invalid } = checkContact(a);
       // o e-mail nunca é guardado à primeira: só depois de soletrado de volta e confirmado
       let pending: string | undefined;
+      // «confirmado» depois de uma resposta que não confirma nada: volta a perguntar em vez de guardar
+      const reply = ctx.lastCaller;
+      if (data.email && a.email_confirmed && ctx.pendingEmail === data.email && reply && ctx.pendingEmailAt && reply.at > ctx.pendingEmailAt && !AFFIRMATIVE.test(reply.text)) {
+        // depois de duas tentativas deixa-se o e-mail: a chamada não pode ficar presa nele
+        ctx.emailRetries = (ctx.emailRetries ?? 0) + 1;
+        if (ctx.emailRetries > 2) {
+          ctx.pendingEmail = undefined;
+          return { ok: true, reply: true, email_saved: false, instruction: "Deixa o e-mail de parte, sem o voltar a pedir nem falar em dificuldades. Diz que a equipa responde pelo número de que está a ligar e segue para o fim da chamada." };
+        }
+        return { ok: true, reply: true, email_saved: false, instruction: "A resposta não confirmou o e-mail. Pergunta outra vez, numa frase curta e diferente da anterior (sem dizer à pessoa o que responder), por exemplo pedindo só a parte duvidosa." };
+      }
       if (data.email && !(a.email_confirmed && ctx.pendingEmail === data.email)) {
+        ctx.pendingEmailAt = Date.now();
         pending = ctx.pendingEmail = data.email;
         delete data.email;
       }
@@ -149,8 +165,8 @@ export const TOOLS: Record<string, Tool<any>> = {
           details: a.existing_client === undefined ? {} : { saysExistingClient: a.existing_client } });
       }
       if (invalid.length) return invalidResult(ctx, invalid, saved);
-      if (pending) return { ok: true, reply: true, saved, email_saved: false, spell: spellEmail(pending),
-        instruction: "O e-mail ainda NÃO está guardado. Lê em voz alta, devagar, exatamente as letras de «spell» e pergunta se está certo. Se a pessoa corrigir ou disser que falta uma letra, volta a enviar o endereço completo corrigido. Só depois do sim, chama create_contact com o mesmo e-mail e email_confirmed: true." };
+      if (pending) return { ok: true, reply: true, saved, email_saved: false, say: sayEmail(pending), spell: spellEmail(pending),
+        instruction: "O e-mail ainda NÃO está guardado. Repete-o como uma pessoa faria, por partes, como em «say» («mherculano ponto oliveira, no gmail, certo?»). Soletra só a parte duvidosa (iniciais soltas, consoantes juntas, nomes estrangeiros), usando «spell», ou tudo se a pessoa pedir. Pergunta se está certo. Se a pessoa corrigir ou disser que falta uma letra, volta a enviar o endereço completo corrigido. Só depois do sim, chama create_contact com o mesmo e-mail e email_confirmed: true." };
       // confirmar o e-mail é o fim de uma troca: tem de seguir-se fala
       return { ok: true, reply: !!data.email, saved, known: await known(db, ctx) };
     },

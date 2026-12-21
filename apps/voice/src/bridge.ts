@@ -7,6 +7,8 @@ import { patience, TurnDetector, turnSettings } from "./turns.ts";
 export interface Transport {
   format: Format;
   bytesPerMs: number;
+  /** true: o áudio não passa por nós (SIP); sabe-se o que se ouve pelos eventos do fornecedor */
+  remote?: boolean;
   sendAudio(base64: string, ms: number): void;
   clear(): void;
   /** milissegundos de áudio da assistente que o interlocutor já ouviu (acumulado) */
@@ -22,6 +24,11 @@ export type State = "LISTENING" | "THINKING" | "SPEAKING" | "INTERRUPTED" | "TOO
 
 const DICTATION = /\b(n[uú]mero|telefone|telem[oó]vel|contacto|nome|chama|apelido|e-?mail|soletr\w*|number|phone|name|spell|correo|nombre|courriel)\b/i;
 const WAIT_PLEASE = /(deixe[- ]?me (pensar|ver|procurar)|vou (ver|procurar|buscar)|um momento|um segundo|s[oó] um instante|aguarde|espere|let me (think|see|check|find)|one moment|hold on|d[eé]jame|un momento)/i;
+// «até já» fica de fora: diz-se a quem vai esperar
+const FAREWELL = /(\b(at[eé] (breve|logo|amanh[aã]|à pr[oó]xima|uma pr[oó]xima)|adeus|goodbye|bye[- ]?bye|hasta (luego|pronto)|au revoir))[\s.!…»"']*$/i;
+const HOLD_ON = /(um instante|um momento|um segundo|aguarde|let me (check|see)|one moment|un momento)/i;
+// anunciar o que está a fazer soa a sistema: corta-se e pede-se outra resposta
+const NARRATION = /\b(vou|deixe-me|deixa-me|estou a)( s[oó]| j[aá])? (registar|guardar|anotar|apontar|organizar|criar|concluir|tomar nota|gravar|soletrar|atualizar|associar|tratar d|fechar|ajustar|confirmar os dados|verificar|avançar|continuar|ser breve|pensar|deixar (isto|isso|tudo) (registad|anotad))|\bum instante enquanto\b|\benquanto (organizo|registo|guardo|trato)\b/i;
 const PREFIX_MS = 300;
 
 export class Bridge {
@@ -33,6 +40,7 @@ export class Bridge {
   private sentMs = 0;
   private item: { id: string; startMs: number; ms: number } | null = null;
   private dropItem: string | null = null;
+  private remoteSpeaking = false;
   private history: string[] = [];
   private lastAssistant = "";
   private lastCaller = "";
@@ -47,6 +55,11 @@ export class Bridge {
   private quickNudge = false;
   private silenceChecks = 0;
   private hangupAfter = false;
+  private heard = 0;
+  private holdSaidAt = 0;
+  private narrationCuts = 0;
+  private retryAfterCancel = false;
+  private cutItems = new Set<string>();
   private detector = new TurnDetector();
   private settings = turnSettings();
   private prefix: { data: string; ms: number }[] = [];
@@ -76,8 +89,9 @@ export class Bridge {
     waiting: Number(process.env.SILENCE_WAITING_MS) || 35_000,
   };
 
-  constructor(private ctx: CallContext, private config: SessionConfig, private out: Transport, private engineId: EngineId = "openai") {
-    this.maxTimer = setTimeout(() => { this.out.hangup(); void this.close("completed"); }, Number(process.env.MAX_CALL_MINUTES || 20) * 60_000);
+  constructor(private ctx: CallContext, private config: SessionConfig, private out: Transport, private engineId: EngineId = "openai",
+    private options: { provider?: () => Provider; maxMinutes?: number; onClosed?: () => void } = {}) {
+    this.maxTimer = setTimeout(() => { this.out.hangup(); void this.close("completed"); }, (options.maxMinutes ?? Number(process.env.MAX_CALL_MINUTES || 20)) * 60_000);
     this.ticker = setInterval(() => this.tick(), 200);
     this.connect();
   }
@@ -93,18 +107,38 @@ export class Bridge {
     this.ready = false;
     this.set("RECOVERING");
     this.since = Date.now();
-    this.provider = createProvider(this.engineId, this.config, this.out.format);
+    this.provider = this.options.provider?.() ?? createProvider(this.engineId, this.config, this.out.format);
     const ws = (this.ws = new WebSocket(this.provider.url, { headers: this.provider.headers }));
-    ws.on("open", () => { const hello = this.provider.hello(); if (hello) this.send(hello); });
+    ws.on("open", () => { if (this.out.remote) console.log(`sip ${this.ctx.callId.slice(0, 8)} canal aberto`); const hello = this.provider.hello(); if (hello) this.send(hello); });
     ws.on("message", (raw) => {
       if (ws !== this.ws) return;
       try {
-        for (const e of this.provider.parse(JSON.parse(String(raw)))) this.onEvent(e);
+        const message = JSON.parse(String(raw));
+        // só o tipo de cada evento, na primeira vez: nunca o conteúdo da conversa
+        if (!seen.has(message.type)) { seen.add(message.type); trace(`evento ${message.type}${message.error ? ` ${message.error.code} ${message.error.message}` : ""}`); }
+        for (const e of this.provider.parse(message)) this.onEvent(e);
       } catch (e) { console.error("voz:", (e as Error).message); }
     });
     ws.on("error", (e) => console.error("fornecedor de voz:", e.message));
+    // em SIP, a chamada já não existir quer dizer que a pessoa desligou
+    const trace = (what: string) => {
+      if (!this.out.remote || process.env.LOG_LEVEL === "silent") return;
+      console.log(`sip ${this.ctx.callId.slice(0, 8)} +${Date.now() - opened}ms ${what}`);
+    };
+    const opened = Date.now(), seen = new Set<string>();
+    if (this.out.remote) ws.on("unexpected-response", (_req, res) => {
+      if (ws !== this.ws) return;
+      let why = "";
+      res.on("data", (d) => (why += d));
+      res.on("end", () => trace(`canal recusado ${res.statusCode} ${why.replace(/\s+/g, " ").slice(0, 300)}`));
+      trace(`canal recusado ${res.statusCode}`);
+      if (res.statusCode === 404) void this.close("completed"); else this.recover(`recusado (${res.statusCode})`);
+      ws.terminate();
+    });
     ws.on("close", (code, reason) => {
+      trace(`canal fechado ${code} ${String(reason).slice(0, 200)}`);
       if (this.closed || ws !== this.ws) return;
+      if (this.out.remote && (code === 1000 || code === 1005)) { if (this.state !== "TRANSFERRING") void this.close("completed"); return; }
       console.error("fornecedor de voz desligou:", code, String(reason).slice(0, 200));
       this.recover(`ligação fechada (${code})`);
     });
@@ -133,7 +167,7 @@ export class Bridge {
 
   underrun() { this.underruns++; }
 
-  private playing() { return this.out.playedMs() < this.sentMs - 50; }
+  private playing() { return this.out.remote ? this.remoteSpeaking : this.out.playedMs() < this.sentMs - 50; }
 
   /** áudio do interlocutor */
   audio(base64: string) {
@@ -170,6 +204,7 @@ export class Bridge {
   }
 
   private callerStarted() {
+    this.heard++;
     // voltou a falar logo a seguir ao fim do turno: foi cortado; passa a haver mais paciência
     if (this.turnEndedAt && Date.now() - this.turnEndedAt < 1500) {
       this.prematureCuts++;
@@ -235,6 +270,50 @@ export class Bridge {
         this.out.sendAudio(e.data, ms);
         break;
       }
+      case "caller_speech":
+        if (e.on) {
+          if (this.remoteSpeaking) this.interruptions++;
+          this.callerStarted();
+        } else {
+          this.lastVoiceAt = this.turnEndedAt = this.turnClosedAt = Date.now();
+          this.awaitingReply = true;
+          this.actionMs = 0;
+          this.nudged = false;
+          this.set("THINKING");
+        }
+        break;
+      case "speaking":
+        this.remoteSpeaking = e.on;
+        if (!e.on) { if (this.state === "SPEAKING" || this.state === "THINKING") this.set("WAITING_FOR_INPUT"); break; }
+        this.retries = 0;
+        this.sentMs = 1;
+        this.quickNudge = false;
+        // medido desde o fim de fala detetado pelo fornecedor: não é comparável com os outros transportes
+        if (this.awaitingReply) { this.latencies.push(Date.now() - this.lastVoiceAt); this.awaitingReply = false; }
+        this.set("SPEAKING");
+        break;
+      case "assistant_partial": {
+        // só no início da resposta (onde costuma estar) e se ela não traz ações, para não as perder
+        if (e.tools || this.cutItems.has(e.itemId) || this.narrationCuts >= 6 || e.text.length > 120 || !NARRATION.test(e.text) || !this.provider.cancel) break;
+        this.cutItems.add(e.itemId);
+        this.narrationCuts++;
+        this.queue(() => addEvent(this.ctx, "narration_cut", { text: e.text.slice(0, 120) }));
+        for (const m of this.provider.cancel(!!this.out.remote)) this.send(m);
+        if (!this.out.remote) {
+          this.out.clear();
+          this.dropItem = e.itemId;
+          this.sentMs = this.out.playedMs();
+          this.item = null;
+        }
+        // a nova resposta só pode ser pedida depois de a cancelada terminar
+        this.retryAfterCancel = true;
+        break;
+      }
+      case "response_done":
+        if (!this.retryAfterCancel) break;
+        this.retryAfterCancel = false;
+        for (const m of this.provider.nudge("(Não anuncies o que estás a guardar ou a fazer. Diz de novo o que ias dizer à pessoa, curto, sem isso. Se ias usar uma ferramenta, usa-a na mesma, calada.)")) this.send(m);
+        break;
       case "barge_in": this.stopSpeaking(); if (!this.provider.manual) this.set("LISTENING"); break;
       case "line": {
         if (!e.text?.trim()) break;
@@ -242,8 +321,15 @@ export class Bridge {
         this.history.push(`${e.speaker === "caller" ? "Interlocutor" : "Assistente"}: ${text}`);
         if (e.speaker === "assistant") {
           this.lastAssistant = text;
+          this.holdSaidAt = HOLD_ON.test(text) ? Date.now() : 0;
+          // despediu-se sem usar end_call: desliga depois de se ouvir a frase toda, a menos que a pessoa volte a falar
+          if (FAREWELL.test(text) && !this.hangupAfter) { this.hangupAfter = true; void this.finishCall(1500); }
           this.send(this.provider.expect(DICTATION.test(text)));
-        } else this.lastCaller = text;
+          if (this.out.remote && this.state === "THINKING") this.set("WAITING_FOR_INPUT");
+        } else {
+          this.lastCaller = text;
+          this.ctx.lastCaller = { text, at: Date.now() };
+        }
         this.out.event?.({ type: "transcript", speaker: e.speaker, text });
         this.queue(() => addTranscript(this.ctx, e.speaker, text, e.at));
         break;
@@ -309,7 +395,7 @@ export class Bridge {
   }
 
   private async drain() {
-    const until = Date.now() + 15_000;
+    const until = Date.now() + 30_000;
     while (!this.closed && this.playing() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
   }
 
@@ -350,7 +436,21 @@ export class Bridge {
     // gravou sem ainda ter respondido: se não falar depressa, pede-se a resposta sem esperar o prazo todo
     this.quickNudge = this.awaitingReply;
     if (!this.detector.speaking) { this.set("THINKING"); this.nudged = false; } else this.set("LISTENING");
-    if (outputs.length) for (const m of this.provider.toolResults(outputs)) this.send(m);
+    if (!outputs.length) return;
+    let messages = this.provider.toolResults(outputs);
+    // disse «só um instante»: faz mesmo uma pausa, como quem está a ver o assunto
+    if (this.holdSaidAt && Date.now() - this.holdSaidAt < 15_000) {
+      this.holdSaidAt = 0;
+      const heard = this.heard;
+      await this.drain();
+      // entre 1,5 e 3 s, para não soar sempre igual
+      const pause = process.env.HOLD_PAUSE_MS ? Number(process.env.HOLD_PAUSE_MS) : 1500 + Math.random() * 1500;
+      await new Promise((r) => setTimeout(r, pause));
+      if (this.closed) return;
+      // a pessoa falou entretanto: entregam-se os resultados e é a vez dela que gera a resposta
+      if (heard !== this.heard) messages = messages.filter((m) => (m as { type?: string }).type !== "response.create");
+    }
+    for (const m of messages) this.send(m);
   }
 
   async close(status: "completed" | "failed" | "transferred") {
@@ -368,8 +468,9 @@ export class Bridge {
       latencySplitMs: { wait: median(this.split.map((x) => x.wait)), action: median(this.split.map((x) => x.action)), model: median(this.split.map((x) => x.model)) },
       latencyMedianMs: median(this.latencies), latencyMaxMs: this.latencies.length ? Math.max(...this.latencies) : null, turns: this.latencies.length,
       interruptions: this.interruptions, prematureCuts: this.prematureCuts, silenceChecks: this.silenceChecks,
-      recoveries: this.recoveries, toolCalls: this.toolCalls, toolFailures: this.toolFailures, audioGaps: this.underruns, providerUsage: this.usage,
+      narrationCuts: this.narrationCuts, recoveries: this.recoveries, toolCalls: this.toolCalls, toolFailures: this.toolFailures, audioGaps: this.underruns, providerUsage: this.usage,
     });
     this.out.event?.({ type: "ended", status, callId: this.ctx.callId });
+    this.options.onClosed?.();
   }
 }

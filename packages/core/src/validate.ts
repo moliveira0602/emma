@@ -36,6 +36,17 @@ export function checkEmail(raw: string): { value: string } | { problem: FieldPro
 }
 
 const SYMBOL: Record<string, string> = { ".": "ponto", "-": "hífen", _: "underscore", "+": "mais" };
+const DOMAINS: Record<string, string> = { "gmail.com": "gmail ponto com", "hotmail.com": "hotmail ponto com", "outlook.com": "outlook ponto com",
+  "outlook.pt": "outlook ponto pt", "sapo.pt": "sapo ponto pt", "icloud.com": "icloud ponto com", "yahoo.com": "yahoo ponto com", "live.com": "live ponto com" };
+/** O endereço dito por partes, como uma pessoa o repetiria; letra a letra só a parte que o pedir. */
+export function sayEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  const parts = local.split(/([._+-])/).filter(Boolean).map((p) => SYMBOL[p] ?? p).join(" ");
+  return `${parts}, arroba ${DOMAINS[domain] ?? domain.replaceAll(".", " ponto ")}`;
+}
+/** Resposta que confirma o que foi lido. Uma palavra sem sentido não é um sim. O \b não serve: não reconhece letras acentuadas («sí», «está»), por isso os limites são unicode. */
+export const AFFIRMATIVE = /^(?!.*(?<![\p{L}\p{N}])(n[aã]o|errad[oa]|incorret[oa]|falta|nope|no|wrong)(?![\p{L}\p{N}])).*(?<![\p{L}\p{N}])(sim|s[iíì]m|certo|correto|correcto|exato|exacto|exatamente|exactamente|isso|est[aá]|t[aá]|perfeito|ok|okay|claro|confirmo|yes|yeah|yep|right|correct|that'?s (it|right|correct)|s[iíì]s?|vale|oui)(?![\p{L}\p{N}])/isu;
+
 /** O endereço letra a letra, para ser lido em voz alta: é assim que se ouve uma letra em falta. */
 export function spellEmail(email: string): string {
   const [local, domain] = email.split("@");
