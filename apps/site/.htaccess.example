@@ -1,0 +1,9 @@
+# Acrescentar ao .htaccess de public_html, DEPOIS do bloco gerado pelo cPanel (que não se edita).
+# No servidor: /home/talkhiemma/public_html/.htaccess
+
+# Emma: páginas e scripts revalidam sempre (o navegador só descarrega se mudou)
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|php)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
