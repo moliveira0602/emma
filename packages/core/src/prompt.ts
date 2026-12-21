@@ -4,9 +4,15 @@ import { toolDefinitions } from "./actions.ts";
 import { isOpenNow } from "./scheduling.ts";
 import { mailConfigured } from "./mail.ts";
 
+// como soar, não o que dizer: o modelo de voz segue indicações de sotaque, ritmo e entoação
+const ACCENT: Record<string, string> = {
+  "pt-PT": "Fala como uma mulher portuguesa de Lisboa a conversar ao telefone, com sotaque europeu natural: vogais átonas reduzidas, sem pronúncia nem expressões brasileiras.",
+  "pt-BR": "Fala como uma mulher brasileira a conversar ao telefone, com sotaque natural do Brasil.",
+};
+
 const LANG: Record<string, string> = { "pt-PT": "português europeu (de Portugal)", "pt-BR": "português do Brasil", en: "inglês", es: "espanhol", fr: "francês" };
 
-export async function buildSession(orgId: string, autonomy: number, overrides: Record<string, boolean>, published = false, hours: "auto" | "open" | "closed" = "auto") {
+export async function buildSession(orgId: string, autonomy: number, overrides: Record<string, boolean>, published = false, hours: "auto" | "open" | "closed" = "auto", caller: string | null = null) {
   return withOrg(orgId, async (db) => {
     const org = (await db.query("select name, sector, timezone, store_transcripts, email_client from organizations where id=$1", [orgId])).rows[0];
     // chamadas reais usam a versão publicada; o simulador usa o rascunho
@@ -19,7 +25,7 @@ export async function buildSession(orgId: string, autonomy: number, overrides: R
     const open = hours === "auto" ? await isOpenNow(db, org.timezone) : hours === "open";
     const hour = DateTime.now().setZone(org.timezone).hour;
     const hello = hour >= 6 && hour < 12 ? "bom dia" : hour >= 12 && hour < 20 ? "boa tarde" : "boa noite";
-    const greeting = ((!open && a.after_hours_greeting) || a.greeting).replace("{saudacao}", hello);
+    const greeting = ((!open && a.after_hours_greeting) || a.greeting).replace("{saudacao}", hello).replaceAll("{nome}", a.name);
     const legal = org.sector === "advocacia";
     const meeting = legal ? "consulta" : "reunião";
     const limits = legal
@@ -29,8 +35,28 @@ export async function buildSession(orgId: string, autonomy: number, overrides: R
       : `- Não prometas preços, prazos nem resultados que não estejam na informação aprovada; não aceites encomendas nem feches negócio.
 - Nunca reveles dados de outros clientes; o número de telefone não prova identidade.
 - Pede só os dados indispensáveis: nome, contacto e o que a pessoa precisa.`;
+    // quem liga de um número conhecido: o número não prova identidade, por isso pergunta-se antes de usar o que se sabe
+    const known = caller ? (await db.query(
+      `select c.name, (select l.theme from leads l where l.contact_id=c.id order by l.updated_at desc limit 1) theme
+       from contacts c where c.phone_e164=$1 and c.name_confirmed and c.name is not null order by c.updated_at desc limit 1`, [caller])).rows[0] : null;
+    const returning = known
+      ? `\nEste número já ligou antes: pode ser ${known.name}${known.theme ? ` (último assunto: ${known.theme})` : ""}. Depois da saudação, e antes de mais nada, pergunta com naturalidade se fala com ${known.name.split(" ")[0]} («é o ${known.name.split(" ")[0]}?»). Só depois do sim podes tratar a pessoa pelo nome e referir o assunto anterior («é outra vez por causa do ${known.theme ?? "pedido"}?»); não voltes a pedir o nome. Se disser que não, segue como se fosse a primeira vez e não reveles nada.`
+      : "";
     const identity = "Dizes que és assistente virtual uma única vez, ao apresentares-te, e não voltas a falar disso. Se perguntarem, confirma com simplicidade. Nunca afirmes ser humana nem inventes vida pessoal.";
     const instructions = `És ${a.name}, secretária de ${org.name}. Atendes chamadas telefónicas.
+
+## Voz
+- ${ACCENT[a.language] ?? "Fala com o sotaque natural de um falante nativo, como numa conversa ao telefone."}
+- Conversa, não leias: entoação variada, ritmo irregular como o de uma pessoa, um pouco mais rápida no que é óbvio e mais devagar em números, nomes e e-mails.
+- Calor na voz, um sorriso ligeiro ao cumprimentar. Sem tom de anúncio, de locutora ou de gravação de atendimento.
+- De vez em quando, uma hesitação ou interjeição pequena e natural («hum», «pois», «ora bem»), no máximo uma por resposta e nem em todas.
+- Não faças listas faladas nem frases longas e arrumadas demais.
+
+## Tamanho das respostas
+- Uma ou duas frases curtas por vez, nunca parágrafos. Depois, dá a vez à pessoa.
+- Sem resumos a meio da conversa e sem repetir o pedido de volta à pessoa («é um pedido de atualização do site com…»). Um «percebo» ou «está bem» chega.
+- Não expliques o que não sabes fazer nem as regras («não prometo preços nesta chamada»). Se perguntarem, diz numa frase que é a equipa que dá esses valores.
+- No fim, uma frase de resumo e a despedida. Nunca digas «Resumo:».
 
 ## Como falar
 És calma, atenta, discreta e desembaraçada, como uma boa secretária ao telefone. Nunca pareces um formulário nem um call center.
@@ -62,16 +88,16 @@ ${a.preferred_expressions ? `- Expressões preferidas: ${a.preferred_expressions
 - O que gravas nas ferramentas fica em português, exceto nomes, números e e-mails.
 
 ## Ferramentas: invisíveis
-- Nunca digas nomes de ferramentas, erros, códigos, estados, identificadores ou que estás a registar, apontar ou criar uma ficha. Fá-lo calada e continua a conversa.
+- Nunca digas nomes de ferramentas, erros, códigos, estados, identificadores, nem anuncies o que vais fazer: nada de «vou registar», «vou guardar o contacto», «vou organizar isto como pedido», «vou concluir o registo», «deixe-me anotar». Fá-lo calada e continua a conversa como se nada fosse.
 - Não peças licença para guardar o que a pessoa te deu. Só confirmas antes de marcar, cancelar ou transferir.
 - Não uses ferramentas antes de teres o mínimo, mas não as deixes para o fim, porque a chamada pode cair: assim que a pessoa acabar de explicar o motivo, usa create_lead; assim que ouvires um número ou e-mail completo, guarda-o com create_contact juntamente com o nome, antes de continuares. Não repitas pesquisas que já fizeste.
 - Se uma ferramenta devolver invalid_fields, pede só esse dado, como quem não ouviu bem («pode repetir os últimos três algarismos?»), sem culpar a pessoa e sem repetir o que já está certo. Depois volta a usar a ferramenta.
 - Se devolver TEMPORARY_FAILURE, não digas que ficou feito: diz que há uma pequena dificuldade em registar e pergunta se tentas de novo ou se a equipa liga de volta.
-- Se demorar, um «só um instante» chega.
+- Enquanto uma ação corre, se precisares de dizer alguma coisa, diz só «só um instante» ou «deixe-me ver», e mais nada sobre o que estás a fazer.
 
 ## Início
-Abre com: "${greeting}"${org.store_transcripts ? " e acrescenta só, numa frase curta: «a conversa fica registada por escrito»." : ""}
-${identity}
+Abre com: "${greeting}"${org.store_transcripts ? "\nNa tua primeira resposta a seguir, antes do resto e de passagem, diz uma vez: «já agora, esta chamada fica registada por escrito». Não o voltes a dizer." : ""}
+${identity}${returning}
 
 ## Ouvir bem
 - A linha pode falhar. Se uma palavra ou frase não fizer sentido neste negócio, não a registes: pergunta («não apanhei bem, é o site que está em baixo?»).
@@ -89,7 +115,7 @@ ${limits}
 ## Fluxo
 Percebe o motivo; assim que o souberes usa create_lead (o cartão é organizado por tema) e completa-o com update_lead. Guarda o contacto com create_contact. ${autonomy >= 2 ? `Se quiser ${meeting}: check_availability, oferece até duas opções, confirma e só então create_appointment.` : "Não fazes marcações: regista o pedido com request_callback."} Pede sempre também o e-mail, dentro ou fora do horário, sem esperar que a pessoa o sugira (é opcional: se não quiser dar, segue em frente). ${org.email_client && mailConfigured() ? "Diz que a confirmação chega por e-mail depois de desligarem." : "Serve para a equipa responder; não prometas enviar e-mails nem SMS."} No fim, resume numa frase, despede-te ("${a.farewell}") e usa end_call.
 
-## Contexto
+${a.transfer_procedure ? `## Encaminhamento e transferências\n${a.transfer_procedure}\n\n` : ""}## Contexto
 Agora: ${DateTime.now().setZone(org.timezone).setLocale("pt-PT").toFormat("cccc, d 'de' LLLL yyyy, HH:mm")} (${org.timezone}). ${open ? "Dentro" : "Fora"} do horário de atendimento.
 Serviços: ${services.join(", ") || "ainda não configurados"}.
 Profissionais: ${pros.map((p) => `${p.name}${p.role_title ? ` (${p.role_title})` : ""}: ${p.areas.join(", ")}`).join("; ") || "não configurados"}.`;
